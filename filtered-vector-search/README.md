@@ -8,9 +8,9 @@ Two parts, both against a local RushDB 3.x engine:
   (`"AUTHOR": {"team": "search"}`), `describe.explainVector`, and an `ann` search whose filter leaves
   one candidate (answered exactly, `fallback: smallCandidateSet`).
 - `measure/measure.py` (Python standard library): recall@10 against selectivity on 20,000 synthetic
-  128-d vectors in 50 Gaussian clusters (seed 7), 50 queries per filter. It compares RushDB's filtered
-  ANN with post-filtering at k = 10 and k = 100, adds a filter correlated with the vectors, a filter
-  across a relationship, and the filter stage with an ordered index.
+  128-d vectors in 50 Gaussian clusters (seed 7), 50 queries per filter. It compares RushDB's
+  pre-filtered search with post-filtering at k = 10 and k = 100, adds a filter correlated with the
+  vectors, a filter across a relationship, and the filter stage with an ordered index.
 
 Article: [Filtered vector search: pre-filter, post-filter and filters across relationships](https://rushdb.com/blog/filtered-vector-search)
 
@@ -25,13 +25,18 @@ Article: [Filtered vector search: pre-filter, post-filter and filters across rel
 rushdb up                        # or: rushdb serve --token local-token
 export RUSHDB_URL=http://127.0.0.1:3000 RUSHDB_TOKEN=local-token
 ./run.sh
-python3 measure/measure.py       # about 3 minutes on a laptop
+python3 measure/measure.py       # under a minute on a laptop
 ```
 
 ## Method (measure/)
 
 - Ground truth for every query is `query.vector` with `mode: "exact"` and the same predicate.
-- `pre`: `mode: "ann"` with the predicate (default `ef` 64).
+- `pre`: `mode: "ann"` with the predicate (default `ef` 128). The engine still answers it exactly when
+  scoring the matching records costs less than the graph walk (`fallback: smallCandidateSet`); on this
+  20,000 × 128-d index that is every filter. The output shows how each search ran as `mode/fallback`.
+  To measure the graph walk itself, start the node with `--vector-exact-max-pool fixed:0`.
+- The script waits until the ANN graph is resident (the build runs in the background, and until then
+  `ann` searches are answered exactly with `fallback: annWarming`).
 - `post10` / `post100`: `mode: "ann"` with no predicate and `limit` 10 or 100, then the filter applied
   in the client and the first 10 kept. This is what a vector store without filtering, or with
   filtering after the index search, returns.
@@ -43,5 +48,6 @@ python3 measure/measure.py       # about 3 minutes on a laptop
 
 - `data/authors.json`: example data for `run.sh`
 - `queries/`: every request `run.sh` sends after seeding
-- `expected-output.txt`: a real run against RushDB 3.0.10; `measure/expected-output.txt`: a real run
-  against the engine build of 2026-10-27 (`rushdb 3.0.1`, in-memory, i9-12900H laptop)
+- `expected-output.txt`: a real run of `run.sh` against RushDB 3.0.15
+- `measure/expected-output.txt`: a real run against RushDB 3.0.15 on default settings, and
+  `measure/expected-output-fixed0.txt` with `--vector-exact-max-pool fixed:0` (in-memory, i9-12900H laptop)
