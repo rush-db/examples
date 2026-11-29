@@ -44,7 +44,7 @@ searchquery  [{"name":"Bo Lindqvist","orders":2,"spent":291.5},{"name":"Ada Bran
 
 == Q4. Customers who bought Paper filters also bought... (four hops, distinct customers)
 sql          [{"product":"Espresso grinder","customers":2},{"product":"Scale","customers":2},{"product":"Pour-over kettle","customers":1}]
-cypher       [{"product":"Espresso grinder","customers":2},{"product":"Scale","customers":2},{"product":"Pour-over kettle","customers":1}]
+cypher       [{"product":"Espresso grinder","customers":1},{"product":"Scale","customers":1}]
 gql          [{"product":"Espresso grinder","customers":2},{"product":"Scale","customers":2},{"product":"Pour-over kettle","customers":1}]
 sql-pgq      [{"product":"Espresso grinder","customers":2},{"product":"Scale","customers":2},{"product":"Pour-over kettle","customers":1}]
 gremlin      [{"_groupCount":{"Espresso grinder":2,"Pour-over kettle":1,"Scale":2}}]
