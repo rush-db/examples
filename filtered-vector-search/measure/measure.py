@@ -5,7 +5,8 @@ Seeds 20,000 synthetic 128-d vectors (50 Gaussian clusters, seed 7) as DOC recor
 each written by one of 100 AUTHOR records (10 teams), then for each filter compares:
 
   exact     query.vector, mode exact, with the predicate          -> ground truth
-  pre       query.vector, mode ann, with the predicate            -> RushDB's filtered ANN
+  pre       query.vector, mode ann, with the predicate            -> RushDB's pre-filter; the engine
+            answers it exactly or with the graph walk (see vectorSearch.mode)
   post10    query.vector, mode ann, no predicate, limit 10, then the filter applied in the client
   post100   the same with limit 100, filtered in the client, first 10 kept
 
@@ -96,10 +97,18 @@ def search(vector, predicate, mode, limit):
     return r, ms
 
 
-# Build the ANN graph once (first ann search builds it).
+# Start the ANN graph build (the first ann search starts it).
 t = time.perf_counter()
 r, _ = search(queries[0][1], {}, "ann", K)
-print(f"ANN graph built by first ann search in {time.perf_counter() - t:.1f} s; vectorSearch={json.dumps(r.get('vectorSearch'))}")
+print(f"first ann search in {time.perf_counter() - t:.1f} s; vectorSearch={json.dumps(r.get('vectorSearch'))}")
+# The graph builds in the background; until it is resident, ann searches are answered
+# exactly (fallback annWarming), so wait for it before measuring.
+while r.get("vectorSearch", {}).get("mode") != "ann":
+    if time.perf_counter() - t > 300:
+        sys.exit("ANN graph not resident after 300 s")
+    time.sleep(0.2)
+    r, _ = search(queries[0][1], {}, "ann", K)
+print(f"graph resident after {time.perf_counter() - t:.1f} s; vectorSearch={json.dumps(r.get('vectorSearch'))}")
 
 
 def ids(r):
@@ -118,7 +127,7 @@ def run(name, predicate, keep):
         truth, _ = search(v, predicate, "exact", K)
         gt = set(ids(truth))
         pre, ms = search(v, predicate, "ann", K)
-        fb = pre.get("vectorSearch", {}).get("fallback", "none")
+        fb = pre.get("vectorSearch", {}).get("mode") + "/" + pre.get("vectorSearch", {}).get("fallback", "none")
         fallbacks[fb] = fallbacks.get(fb, 0) + 1
         got = {"pre": (ids(pre), ms)}
         for lim, key in ((10, "post10"), (100, "post100")):
@@ -152,7 +161,7 @@ for c, v in queries:
     truth, _ = search(v, pred, "exact", K)
     gt = set(ids(truth))
     pre, _ = search(v, pred, "ann", K)
-    fb = pre.get("vectorSearch", {}).get("fallback", "none")
+    fb = pre.get("vectorSearch", {}).get("mode") + "/" + pre.get("vectorSearch", {}).get("fallback", "none")
     fbs[fb] = fbs.get(fb, 0) + 1
     res = {"pre": ids(pre)}
     for lim, key in ((10, "post10"), (100, "post100")):
@@ -172,7 +181,7 @@ rec_pre, ms_pre, ms_ex, fbs = [], [], [], {}
 for _, v in queries:
     truth, me = search(v, pred, "exact", K)
     pre, mp = search(v, pred, "ann", K)
-    fb = pre.get("vectorSearch", {}).get("fallback", "none")
+    fb = pre.get("vectorSearch", {}).get("mode") + "/" + pre.get("vectorSearch", {}).get("fallback", "none")
     fbs[fb] = fbs.get(fb, 0) + 1
     rec_pre.append(len(set(ids(truth)) & set(ids(pre))) / max(1, len(ids(truth))))
     ms_pre.append(mp)
