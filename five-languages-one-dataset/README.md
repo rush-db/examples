@@ -36,8 +36,24 @@ The script deletes every `CUSTOMER`, `ORDER` and `PRODUCT` record first, so it c
 
 - `data/customers.json`: nested customers → orders → products (made-up data); products are merged on `sku`
 - `queries/qN.{sql,cypher,gql,pgq,gremlin,searchquery.json}`: one file per question and language
-- `expected-output.txt`: output of a real run against the engine build of 2026-10-27
+- `expected-output.txt`: output of a real run against RushDB 3.0.15
 
 Notes: `ORDER` is a reserved word in SQL and SQL/PGQ, so those files quote it. The Gremlin answer to Q3
 counts orders only: grouped projections with anonymous traversals (`by(out(...).count())`) are outside
 RushDB's tested Gremlin profile and were refused.
+
+The Cypher answer to Q4 is smaller than the other languages' on purpose: openCypher never matches one
+relationship twice inside a `MATCH`. When Paper filters and the other product are in the same order, both
+`PLACED` hops are the same relationship, so Cypher drops that row and only products from a second order
+count. Split the pattern into two `MATCH` clauses to count products from the same order too (2, 2 and 1,
+like the other languages):
+
+```cypher
+MATCH (:PRODUCT {name: 'Paper filters'})<-[:CONTAINS]-(:ORDER)<-[:PLACED]-(c:CUSTOMER)
+MATCH (c)-[:PLACED]->(:ORDER)-[:CONTAINS]->(other:PRODUCT)
+WHERE other.name <> 'Paper filters'
+RETURN other.name AS product, count(DISTINCT c) AS customers
+ORDER BY customers DESC, product
+```
+
+GQL keeps those rows by default; `MATCH DIFFERENT EDGES` gives Cypher's answer.
